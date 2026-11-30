@@ -1,99 +1,173 @@
-// import express and create our app
+import dns from "node:dns";
 import express from "express";
+import mongoose from "mongoose";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 const app = express();
+
+// Middleware
+app.use(express.json());
 
 app.use((req, res, next) => {
   console.log(req.method, req.url);
   next();
 });
 
-// database
-const listings = [
- { id: 1, title: "Nile View Apartment", pricePerNight: 85 },
- { id: 2, title: "Beach House", pricePerNight: 140 },
- { id: 3, title: "Desert Eco-Lodge", pricePerNight: 60 },
-];
+// DATABASE CONNECTION
+async function connectDB() {
+  console.log("Connecting to MongoDB...");
 
-// model 
-//the only code that touches the listings array 
-function getAllListings() {
-  return listings;
-}
+  const uri = process.env.MONGODB_URI;
 
-function getListingById(id) {
-  return listings.find((listing) => listing.id === id);
-}
-
-function addListing(data) {
-  const Listing = {
-    id: nextId++,
-    title: data.title,
-    pricePerNight: data.pricePerNight,
-  };
-  listings.push(Listing);
-  return Listing;
-}
-
-function updateListing(id, data) {
-  const listing = getListingById(id);
-  if (listing) {
-    listing.title = data.title;
-    listing.pricePerNight = data.pricePerNight;
+  if (!uri) {
+    throw new Error("MONGODB_URI is missing from .env file");
   }
-  return listing;
+
+  await mongoose.connect(uri, {
+    dbName: "ebd-bnb",
+  });
+
+  console.log("Connected to MongoDB");
 }
 
-function removeListing(id) {
-  const listing = getListingById(id);
-  listings = listings.filter((listing) => listing.id !== id);
-  return listing;
+// MODEL
+
+// The shape of one listing
+const listingSchema = new mongoose.Schema({
+  title: {
+    type: String,
+    required: true,
+  },
+  pricePerNight: {
+    type: Number,
+    required: true,
+  },
+});
+
+// The model
+const Listing = mongoose.model("Listing", listingSchema);
+
+// DATABASE FUNCTIONS
+
+async function getAllListings() {
+  return Listing.find();
 }
 
-//controller
-//read the request, call the model, and send a response
-function handleGetAll(req, res) {
-  res.json(getAllListings());
+async function getListingById(id) {
+  if (!mongoose.isValidObjectId(id)) return null;
+
+  return Listing.findById(id);
 }
 
-function handleGetOne(req, res) {
-  const listing = getListingById(parseInt(req.params.id));
-  if (!listing) {
-    return res.status(404).json({ error: "Listing not found" });
+async function addListing(data) {
+  return Listing.create(data);
+}
+
+async function updateListing(id, data) {
+  if (!mongoose.isValidObjectId(id)) return null;
+
+  return Listing.findByIdAndUpdate(id, data, {
+    returnDocument: "after",
+    runValidators: true,
+  });
+}
+
+async function removeListing(id) {
+  if (!mongoose.isValidObjectId(id)) return null;
+
+  return Listing.findByIdAndDelete(id);
+}
+
+// CONTROLLERS
+
+async function handleGetAll(req, res) {
+  try {
+    res.json(await getAllListings());
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  res.json(listing);
 }
 
-function handleCreate(req, res) {
-  const data = req.body || {};
-  if (!data.title || !data.pricePerNight) {
-    return res.status(400).json({ error: "title and pricePerNight are required" });
+async function handleGetOne(req, res) {
+  try {
+    const listing = await getListingById(req.params.id);
+
+    if (!listing) {
+      return res.status(404).json({ error: "Listing not found" });
+    }
+
+    res.json(listing);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  res.status(201).json(addListing(data));
 }
 
-function handleUpdate(req, res) {
-  const data = req.body || {};
-  if (!data.title || !data.pricePerNight) {
-    return res.status(400).json({ error: "title and pricePerNight are required" });
+async function handleCreate(req, res) {
+  try {
+    const { title, pricePerNight } = req.body;
+
+    if (
+      !title ||
+      pricePerNight === undefined ||
+      pricePerNight === null ||
+      pricePerNight === ""
+    ) {
+      return res.status(400).json({
+        error: "Title and pricePerNight are required",
+      });
+    }
+
+    const listing = await addListing(req.body);
+
+    res.status(201).json(listing);
+  } catch (error) {
+    if (error.name === "ValidationError" ||
+        error.name === "CastError") {
+      return res.status(400).json({ error: error.message });
+    }
+
+    res.status(500).json({ error: error.message });
   }
-  const listing = updateListing(parseInt(req.params.id), data);
-  if (!listing) {
-    return res.status(404).json({ error: "Listing not found" });
-  }
-  res.json(listing);
 }
 
-function handleDelete(req, res) {
-  const listing = removeListing(parseInt(req.params.id));
-  if (!listing) {
-    return res.status(404).json({ error: "Listing not found" });
+async function handleUpdate(req, res) {
+  try {
+    const listing = await updateListing(req.params.id, req.body);
+
+    if (!listing) {
+      return res.status(404).json({ error: "Listing not found" });
+    }
+
+    res.json(listing);
+  } catch (error) {
+    if (error.name === "ValidationError" ||
+        error.name === "CastError") {
+      return res.status(400).json({ error: error.message });
+    }
+
+    res.status(500).json({ error: error.message });
   }
-  res.status(204).end(); //done, nothing to send back
 }
 
-//routes
+async function handleDelete(req, res) {
+  try {
+    const listing = await removeListing(req.params.id);
+
+    if (!listing) {
+      return res.status(404).json({ error: "Listing not found" });
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
+// ROUTES
+
 app.get("/", (req, res) => {
-  res.send("Welcome to ebd bnb");
+  res.send("Welcome to EBD BnB");
 });
 
 app.get("/api/listings", handleGetAll);
@@ -102,7 +176,10 @@ app.post("/api/listings", handleCreate);
 app.put("/api/listings/:id", handleUpdate);
 app.delete("/api/listings/:id", handleDelete);
 
-// start the server
+// START APP
+
+await connectDB();
+
 app.listen(3000, () => {
   console.log("Server is running on http://localhost:3000");
 });
