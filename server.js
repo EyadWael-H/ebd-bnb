@@ -1,7 +1,13 @@
 import { connectDB } from "./db.js";
 import express from "express";
-import mongoose from "mongoose";
 
+import {
+  getAllListings,
+  getListingById,
+  addListing,
+  updateListing,
+  removeListing,
+} from "./models/Listing.js";
 
 
 const app = express();
@@ -14,55 +20,6 @@ app.use((req, res, next) => {
   next();
 });
 
-
-
-// MODEL
-
-// The shape of one listing
-const listingSchema = new mongoose.Schema({
-  title: {
-    type: String,
-    required: true,
-  },
-  pricePerNight: {
-    type: Number,
-    required: true,
-  },
-});
-
-// The model
-const Listing = mongoose.model("Listing", listingSchema);
-
-// DATABASE FUNCTIONS
-
-async function getAllListings() {
-  return Listing.find();
-}
-
-async function getListingById(id) {
-  if (!mongoose.isValidObjectId(id)) return null;
-
-  return Listing.findById(id);
-}
-
-async function addListing(data) {
-  return Listing.create(data);
-}
-
-async function updateListing(id, data) {
-  if (!mongoose.isValidObjectId(id)) return null;
-
-  return Listing.findByIdAndUpdate(id, data, {
-    returnDocument: "after",
-    runValidators: true,
-  });
-}
-
-async function removeListing(id) {
-  if (!mongoose.isValidObjectId(id)) return null;
-
-  return Listing.findByIdAndDelete(id);
-}
 
 // CONTROLLERS
 
