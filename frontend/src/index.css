@@ -117,3 +117,8 @@ main {
   color: white;
   cursor: pointer;
 }
+/* Lab 8: when the API can't be reached */
+.error {
+  border-left: 4px solid #e2001a;
+  color: #a30013;
+}

@@ -6,16 +6,19 @@ function AddListingPage({ onAdd }) {
   const [price, setPrice] = useState("");
   const navigate = useNavigate();
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
-    onAdd({
-      _id: crypto.randomUUID(),
-      title: title,
-      pricePerNight: Number(price),
-    });
+    try {
+      await onAdd({
+        title: title,
+        pricePerNight: Number(price),
+      });
 
-    navigate("/");
+      navigate("/");
+    } catch (err) {
+      alert(`Could not save it: ${err.message}`);
+    }
   }
 
   return (
